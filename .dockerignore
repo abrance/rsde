@@ -1,0 +1,28 @@
+# Rust
+target/
+**/target/
+
+# Node
+node_modules/
+**/node_modules/
+
+# Git
+.git/
+.gitignore
+
+# IDE
+.idea/
+.claude/
+.opencode/
+
+# Docker
+Dockerfile
+.dockerignore
+
+# Logs
+log/
+*.log
+
+# Temporary
+uploads/
+*.md

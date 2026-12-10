@@ -35,9 +35,7 @@ pub struct Node {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub environment: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ssh_port: Option<u16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ssh_username: Option<String>,
+    pub ssh_link: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ssh_password: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -57,8 +55,7 @@ impl Node {
             updated_at: now,
             last_heartbeat_at: None,
             environment: None,
-            ssh_port: None,
-            ssh_username: None,
+            ssh_link: None,
             ssh_password: None,
             ssh_private_key: None,
         }
@@ -76,16 +73,38 @@ impl Node {
             updated_at: now,
             last_heartbeat_at: None,
             environment: input.environment,
-            ssh_port: input.ssh_port,
-            ssh_username: input.ssh_username,
+            ssh_link: input.ssh_link,
             ssh_password: input.ssh_password,
             ssh_private_key: input.ssh_private_key,
         }
     }
 
-    /// Returns the effective SSH port (explicit value or default 22).
+    /// Parse "user@host:port" format SSH link, returning (username, host, port).
+    /// Port is optional, defaults to 22.
+    pub fn parse_ssh_link(s: &str) -> Option<(String, String, u16)> {
+        let (user_part, rest) = s.rsplit_once('@')?;
+        let user = user_part.to_string();
+        let (host, port) = if let Some((h, p)) = rest.rsplit_once(':') {
+            (h.to_string(), p.parse::<u16>().ok()?)
+        } else {
+            (rest.to_string(), 22u16)
+        };
+        if user.is_empty() || host.is_empty() {
+            return None;
+        }
+        Some((user, host, port))
+    }
+
+    /// Returns (username, host, port) if ssh_link is present and valid.
+    pub fn effective_ssh_target(&self) -> Option<(String, String, u16)> {
+        self.ssh_link.as_deref().and_then(Self::parse_ssh_link)
+    }
+
+    /// Returns the effective SSH port (from ssh_link or default 22).
     pub fn effective_ssh_port(&self) -> u16 {
-        self.ssh_port.unwrap_or(22)
+        self.effective_ssh_target()
+            .map(|(_, _, port)| port)
+            .unwrap_or(22)
     }
 }
 
@@ -98,9 +117,7 @@ pub struct CreateNode {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub environment: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ssh_port: Option<u16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ssh_username: Option<String>,
+    pub ssh_link: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ssh_password: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -115,8 +132,7 @@ impl CreateNode {
             endpoint: endpoint.into(),
             labels: vec![],
             environment: None,
-            ssh_port: None,
-            ssh_username: None,
+            ssh_link: None,
             ssh_password: None,
             ssh_private_key: None,
         }
@@ -134,8 +150,7 @@ pub struct UpdateNode {
     pub status: Option<NodeStatus>,
     pub labels: Option<Vec<String>>,
     pub environment: Option<String>,
-    pub ssh_port: Option<u16>,
-    pub ssh_username: Option<String>,
+    pub ssh_link: Option<String>,
     pub ssh_password: Option<String>,
     pub ssh_private_key: Option<String>,
 }
@@ -222,11 +237,7 @@ pub struct NodeInstallTask {
     pub finished_at: Option<DateTime<Utc>>,
     pub retryable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub request_host: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub request_ssh_port: Option<u16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub request_username: Option<String>,
+    pub request_ssh_link: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_rsagent_package_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -249,9 +260,7 @@ impl NodeInstallTask {
             started_at: Utc::now(),
             finished_at: None,
             retryable: false,
-            request_host: None,
-            request_ssh_port: None,
-            request_username: None,
+            request_ssh_link: None,
             request_rsagent_package_url: None,
             request_install_root: None,
             request_labels: vec![],
@@ -263,9 +272,7 @@ impl NodeInstallTask {
         mut self,
         request: &crate::bootstrap::ResolvedInstallRequest,
     ) -> Self {
-        self.request_host = Some(request.host.clone());
-        self.request_ssh_port = Some(request.ssh_port);
-        self.request_username = Some(request.username.clone());
+        self.request_ssh_link = Some(request.ssh_link.clone());
         self.request_rsagent_package_url = Some(request.rsagent_package_url.clone());
         self.request_install_root = Some(request.install_root.clone());
         self.request_labels = request.labels.clone();

@@ -707,8 +707,8 @@ async fn install_node(
 
     // Legacy path: resolve using config defaults (no node context)
     let dummy_node = Node::new(
-        req.host.clone().unwrap_or_default(),
-        req.host.clone().unwrap_or_default(),
+        req.ssh_link.clone().unwrap_or_default(),
+        req.ssh_link.clone().unwrap_or_default(),
         vec![],
     );
     let defaults = state.manager.config_defaults();

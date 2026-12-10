@@ -15,8 +15,7 @@ export default function NodeInstallForm({
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [showAdvanced, setShowAdvanced] = useState(false);
-    const [sshPort, setSshPort] = useState('');
-    const [username, setUsername] = useState('');
+    const [sshLink, setSshLink] = useState('');
     const [password, setPassword] = useState('');
     const [privateKey, setPrivateKey] = useState('');
     const [installRoot, setInstallRoot] = useState('');
@@ -28,8 +27,7 @@ export default function NodeInstallForm({
         setError(null);
 
         const payload: InstallNodePayload = {};
-        if (sshPort.trim()) payload.ssh_port = parseInt(sshPort.trim(), 10);
-        if (username.trim()) payload.username = username.trim();
+        if (sshLink.trim()) payload.ssh_link = sshLink.trim();
         if (password) payload.password = password;
         if (privateKey.trim()) payload.private_key = privateKey.trim();
         if (installRoot.trim()) payload.install_root = installRoot.trim();
@@ -63,29 +61,16 @@ export default function NodeInstallForm({
 
                 {showAdvanced && (
                     <div className="advanced-fields">
-                        <div className="form-row">
-                            <div className="form-group form-group-half">
-                                <label htmlFor="installSshPort">SSH 端口</label>
-                                <input
-                                    id="installSshPort"
-                                    type="number"
-                                    value={sshPort}
-                                    onChange={e => setSshPort(e.target.value)}
-                                    placeholder="22"
-                                    disabled={isSubmitting}
-                                />
-                            </div>
-                            <div className="form-group form-group-half">
-                                <label htmlFor="installUsername">SSH 用户名</label>
-                                <input
-                                    id="installUsername"
-                                    type="text"
-                                    value={username}
-                                    onChange={e => setUsername(e.target.value)}
-                                    placeholder="root"
-                                    disabled={isSubmitting}
-                                />
-                            </div>
+                        <div className="form-group">
+                            <label htmlFor="installSshLink">SSH 连接信息</label>
+                            <input
+                                id="installSshLink"
+                                type="text"
+                                value={sshLink}
+                                onChange={e => setSshLink(e.target.value)}
+                                placeholder="root@10.0.0.8:22"
+                                disabled={isSubmitting}
+                            />
                         </div>
                         <div className="form-group">
                             <label htmlFor="installPassword">SSH 密码</label>

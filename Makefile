@@ -1,4 +1,4 @@
-.PHONY: help build clean test rsync rc webserver apiserver release release-linux-x86_64 release-linux-aarch64 release-darwin-x86_64 release-darwin-aarch64 docker-build docker-push
+.PHONY: help build clean test rsync rc webserver apiserver rsagent-package rsagent-package-linux-amd64 rsagent-package-linux-arm64 release release-linux-x86_64 release-linux-aarch64 release-darwin-x86_64 release-darwin-aarch64 docker-build docker-push
 
 # Default target
 help:
@@ -9,6 +9,13 @@ help:
 	@echo "  apiserver             - Build only apiserver binary"
 	@echo "  docker-build          - Build Docker image (xy:latest)"
 	@echo "  docker-push           - Build and push Docker image"
+	@echo "  dev-deploy            - Build + push ghcr.io + deploy to xy"
+	@echo "  dev-deploy-local      - Build + direct import K3s + deploy (fastest)"
+	@echo "  dev-deploy-build-only - Only build dev image (no deploy)"
+	@echo "  dev-deploy-rollback   - Rollback xy to previous release"
+	@echo "  rsagent-package       - Build rsagent binary and package it as tar.gz"
+	@echo "  rsagent-package-linux-amd64 - Cross-compile rsagent for linux/amd64 and package"
+	@echo "  rsagent-package-linux-arm64 - Cross-compile rsagent for linux/arm64 and package"
 	@echo "  release               - Build release binaries for all platforms"
 	@echo "  release-linux-x86_64  - Build release binaries for Linux x86_64"
 	@echo "  release-linux-aarch64 - Build release binaries for Linux aarch64"
@@ -130,3 +137,41 @@ docker-push: docker-build
 	@read -p "Enter image registry (e.g., ghcr.io/abrance/rsde/xy): " REGISTRY; \
 	docker tag xy:latest $$REGISTRY:latest; \
 	docker push $$REGISTRY:latest
+
+# Dev deploy targets (本地测试部署到 xy 环境)
+.PHONY: dev-deploy dev-deploy-local dev-deploy-build-only dev-deploy-rollback
+dev-deploy:
+	@bash scripts/dev-deploy.sh
+
+dev-deploy-local:
+	@bash scripts/dev-deploy.sh --local
+
+dev-deploy-build-only:
+	@bash scripts/dev-deploy.sh --build-only
+
+dev-deploy-rollback:
+	@bash scripts/dev-deploy.sh --rollback
+
+# ============================================================================
+# rsagent 安装包构建
+# ============================================================================
+.PHONY: rsagent-package
+rsagent-package:
+	@echo "Building rsagent package..."
+	@bash scripts/build-rsagent-package.sh
+
+.PHONY: rsagent-package-linux-amd64
+rsagent-package-linux-amd64:
+	@echo "Building rsagent package for Linux amd64..."
+	@CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc \
+		cargo build --release --target x86_64-unknown-linux-gnu -p rsagent
+	@bash scripts/build-rsagent-package.sh \
+		--os linux --arch amd64 --skip-build
+
+.PHONY: rsagent-package-linux-arm64
+rsagent-package-linux-arm64:
+	@echo "Building rsagent package for Linux arm64..."
+	@CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+		cargo build --release --target aarch64-unknown-linux-gnu -p rsagent
+	@bash scripts/build-rsagent-package.sh \
+		--os linux --arch arm64 --skip-build

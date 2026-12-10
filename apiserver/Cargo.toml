@@ -43,3 +43,8 @@ qiniu-sdk = { version = "0.2", default-features = false, features = ["async", "c
 
 [dev-dependencies]
 reqwest = { workspace = true, features = ["json"] }
+
+[[test]]
+# 纳管节点集成测试（连接真实部署环境）
+name = "tp_nodemanage"
+path = "../test/plan/tp_nodemanage.rs"

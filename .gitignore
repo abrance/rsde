@@ -245,3 +245,6 @@ webserver/frontend/*.local
 
 values.yaml
 .opencode/
+
+# omo agent run state
+.omo/

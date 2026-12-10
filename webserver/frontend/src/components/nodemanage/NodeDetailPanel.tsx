@@ -123,16 +123,10 @@ export default function NodeDetailPanel({
                         <span className="info-value">{detail.environment}</span>
                     </div>
                 )}
-                {detail.sshPort && (
+                {detail.sshLink && (
                     <div className="info-row">
-                        <span className="info-label">SSH 端口:</span>
-                        <span className="info-value">{detail.sshPort}</span>
-                    </div>
-                )}
-                {detail.sshUsername && (
-                    <div className="info-row">
-                        <span className="info-label">SSH 用户名:</span>
-                        <span className="info-value">{detail.sshUsername}</span>
+                        <span className="info-label">SSH:</span>
+                        <span className="info-value">{detail.sshLink}</span>
                     </div>
                 )}
             </div>

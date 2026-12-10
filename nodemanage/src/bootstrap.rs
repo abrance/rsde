@@ -384,10 +384,19 @@ impl SshRsAgentInstaller {
 #[async_trait]
 impl RsAgentInstaller for SshRsAgentInstaller {
     async fn install(&self, request: ResolvedInstallRequest) -> Result<InstallNodeResult> {
+        // Parse ssh_link to get connection details
+        let (username, host, ssh_port) = crate::Node::parse_ssh_link(&request.ssh_link)
+            .ok_or_else(|| {
+                crate::NodeManageError::InvalidInput(format!(
+                    "invalid ssh_link in resolved request: {}",
+                    request.ssh_link
+                ))
+            })?;
+
         let connection = SshConnectionRequest::from_parts(
-            request.host.clone(),
-            request.ssh_port,
-            request.username.clone(),
+            host.clone(),
+            ssh_port,
+            username,
             request.password.clone(),
             request.private_key.clone(),
         )?;
@@ -436,18 +445,18 @@ impl RsAgentInstaller for SshRsAgentInstaller {
 
         match self
             .waiter
-            .wait_for_registration(&request.host, self.wait_timeout_secs)
+            .wait_for_registration(&host, self.wait_timeout_secs)
             .await
         {
             Ok(()) => Ok(InstallNodeResult {
                 install_id: Uuid::new_v4().to_string(),
-                host: request.host,
+                host,
                 status: InstallStatus::Registered,
                 message: None,
             }),
             Err(err) => Ok(InstallNodeResult {
                 install_id: Uuid::new_v4().to_string(),
-                host: request.host,
+                host: host.clone(),
                 status: InstallStatus::Failed,
                 message: Some(err.to_string()),
             }),
@@ -526,11 +535,7 @@ impl InstallMetadata {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InstallNodeRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ssh_port: Option<u16>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub username: Option<String>,
+    pub ssh_link: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -551,9 +556,7 @@ pub struct InstallNodeRequest {
 /// Produced by merging an `InstallNodeRequest` with Node and config defaults.
 #[derive(Debug, Clone)]
 pub struct ResolvedInstallRequest {
-    pub host: String,
-    pub ssh_port: u16,
-    pub username: String,
+    pub ssh_link: String,
     pub password: Option<String>,
     pub private_key: Option<String>,
     pub rsagent_package_url: String,
@@ -572,17 +575,20 @@ impl InstallNodeRequest {
         node: &crate::Node,
         config_defaults: &InstallConfigDefaults,
     ) -> Result<ResolvedInstallRequest> {
-        let host = self
-            .host
-            .or_else(|| Some(node.endpoint.clone()))
-            .ok_or_else(|| crate::NodeManageError::InvalidInput("host is required".to_string()))?;
-        let ssh_port = self.ssh_port.or(node.ssh_port).unwrap_or(22);
-        let username = self
-            .username
-            .or_else(|| node.ssh_username.clone())
+        let ssh_link = self
+            .ssh_link
+            .or_else(|| node.ssh_link.clone())
             .ok_or_else(|| {
-                crate::NodeManageError::InvalidInput("username is required".to_string())
+                crate::NodeManageError::InvalidInput("ssh_link is required".to_string())
             })?;
+
+        // Validate ssh_link can be parsed
+        crate::Node::parse_ssh_link(&ssh_link).ok_or_else(|| {
+            crate::NodeManageError::InvalidInput(format!(
+                "invalid ssh_link format, expected user@host:port, got: {ssh_link}"
+            ))
+        })?;
+
         let password = self.password.or_else(|| node.ssh_password.clone());
         let private_key = self.private_key.or_else(|| node.ssh_private_key.clone());
 
@@ -609,9 +615,7 @@ impl InstallNodeRequest {
             .unwrap_or_else(|| config_defaults.register_callback_url.clone());
 
         Ok(ResolvedInstallRequest {
-            host,
-            ssh_port,
-            username,
+            ssh_link,
             password,
             private_key,
             rsagent_package_url,
@@ -693,6 +697,6 @@ pub struct NoopRsAgentInstaller;
 #[async_trait]
 impl RsAgentInstaller for NoopRsAgentInstaller {
     async fn install(&self, request: ResolvedInstallRequest) -> Result<InstallNodeResult> {
-        Ok(InstallNodeResult::pending(request.host))
+        Ok(InstallNodeResult::pending(request.ssh_link))
     }
 }

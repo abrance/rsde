@@ -19,8 +19,7 @@ function CreateNodeModal({
     const [endpoint, setEndpoint] = useState('')
     const [showAdvanced, setShowAdvanced] = useState(false)
     const [environment, setEnvironment] = useState('')
-    const [sshPort, setSshPort] = useState('')
-    const [sshUsername, setSshUsername] = useState('')
+    const [sshLink, setSshLink] = useState('')
     const [sshPassword, setSshPassword] = useState('')
     const [sshPrivateKey, setSshPrivateKey] = useState('')
     const [createError, setCreateError] = useState<string | null>(null)
@@ -32,8 +31,7 @@ function CreateNodeModal({
             setEndpoint('')
             setShowAdvanced(false)
             setEnvironment('')
-            setSshPort('')
-            setSshUsername('')
+            setSshLink('')
             setSshPassword('')
             setSshPrivateKey('')
             setCreateError(null)
@@ -66,8 +64,7 @@ function CreateNodeModal({
                 endpoint: endpoint.trim(),
             }
             if (environment.trim()) payload.environment = environment.trim()
-            if (sshPort.trim()) payload.ssh_port = parseInt(sshPort.trim(), 10)
-            if (sshUsername.trim()) payload.ssh_username = sshUsername.trim()
+            if (sshLink.trim()) payload.ssh_link = sshLink.trim()
             if (sshPassword) payload.ssh_password = sshPassword
             if (sshPrivateKey.trim()) payload.ssh_private_key = sshPrivateKey.trim()
 
@@ -133,29 +130,16 @@ function CreateNodeModal({
                                     disabled={isSubmitting}
                                 />
                             </div>
-                            <div className="form-row">
-                                <div className="form-group form-group-half">
-                                    <label htmlFor="sshPort">SSH 端口</label>
-                                    <input
-                                        id="sshPort"
-                                        type="number"
-                                        value={sshPort}
-                                        onChange={e => setSshPort(e.target.value)}
-                                        placeholder="22"
-                                        disabled={isSubmitting}
-                                    />
-                                </div>
-                                <div className="form-group form-group-half">
-                                    <label htmlFor="sshUsername">SSH 用户名</label>
-                                    <input
-                                        id="sshUsername"
-                                        type="text"
-                                        value={sshUsername}
-                                        onChange={e => setSshUsername(e.target.value)}
-                                        placeholder="root"
-                                        disabled={isSubmitting}
-                                    />
-                                </div>
+                            <div className="form-group">
+                                <label htmlFor="sshLink">SSH 连接信息</label>
+                                <input
+                                    id="sshLink"
+                                    type="text"
+                                    value={sshLink}
+                                    onChange={e => setSshLink(e.target.value)}
+                                    placeholder="root@10.0.0.8:22"
+                                    disabled={isSubmitting}
+                                />
                             </div>
                             <div className="form-group">
                                 <label htmlFor="sshPassword">SSH 密码</label>

@@ -127,11 +127,8 @@ where
         if let Some(environment) = input.environment {
             node.environment = Some(environment);
         }
-        if let Some(ssh_port) = input.ssh_port {
-            node.ssh_port = Some(ssh_port);
-        }
-        if let Some(ssh_username) = input.ssh_username {
-            node.ssh_username = Some(ssh_username);
+        if let Some(ssh_link) = input.ssh_link {
+            node.ssh_link = Some(ssh_link);
         }
         if let Some(ssh_password) = input.ssh_password {
             node.ssh_password = Some(ssh_password);
@@ -170,8 +167,7 @@ where
                 status: Some(status),
                 labels: None,
                 environment: None,
-                ssh_port: None,
-                ssh_username: None,
+                ssh_link: None,
                 ssh_password: None,
                 ssh_private_key: None,
             },
@@ -791,9 +787,7 @@ where
         &self,
         task: &NodeInstallTask,
     ) -> Option<InstallRequestSummary> {
-        if task.request_host.is_none()
-            && task.request_ssh_port.is_none()
-            && task.request_username.is_none()
+        if task.request_ssh_link.is_none()
             && task.request_rsagent_package_url.is_none()
             && task.request_install_root.is_none()
             && task.request_labels.is_empty()
@@ -803,9 +797,7 @@ where
         }
 
         Some(InstallRequestSummary {
-            host: task.request_host.clone(),
-            ssh_port: task.request_ssh_port,
-            username: task.request_username.clone(),
+            ssh_link: task.request_ssh_link.clone(),
             rsagent_package_url: task.request_rsagent_package_url.clone(),
             install_root: task.request_install_root.clone(),
             labels: task.request_labels.clone(),

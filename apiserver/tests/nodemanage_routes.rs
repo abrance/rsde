@@ -172,9 +172,7 @@ fn nodemanage_assembly_applies_config_install_defaults_without_silent_fallback()
     };
 
     let request = nodemanage::InstallNodeRequest {
-        host: Some("10.0.0.8".to_string()),
-        ssh_port: Some(22),
-        username: Some("root".to_string()),
+        ssh_link: Some("root@10.0.0.8:22".to_string()),
         password: Some("secret".to_string()),
         private_key: None,
         rsagent_package_url: None,
@@ -252,7 +250,7 @@ async fn nodemanage_routes_support_health_create_list_and_install() {
                 .uri("/install")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    r#"{"host":"10.0.0.8","ssh_port":22,"username":"root","password":"secret","rsagent_package_url":"https://example.com/rsagent.tar.gz","install_root":"/opt/rsagent","register_callback_url":"http://127.0.0.1:3000/api/nodes/agent/sync","plugins":[],"labels":["edge"]}"#,
+                    r#"{"ssh_link":"root@10.0.0.8:22","password":"secret","rsagent_package_url":"https://example.com/rsagent.tar.gz","install_root":"/opt/rsagent","register_callback_url":"http://127.0.0.1:3000/api/nodes/agent/sync","plugins":[],"labels":["edge"]}"#,
                 ))
                 .unwrap(),
         )
@@ -277,7 +275,7 @@ async fn nodemanage_install_uses_config_package_url_when_request_omits_it() {
                 .uri("/install")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    r#"{"host":"10.0.0.8","ssh_port":22,"username":"root","password":"secret","rsagent_package_url":"","install_root":"/opt/rsagent","register_callback_url":"http://127.0.0.1:3000/api/nodes/agent/sync","plugins":[],"labels":["edge"]}"#,
+                    r#"{"ssh_link":"root@10.0.0.8:22","password":"secret","rsagent_package_url":"","install_root":"/opt/rsagent","register_callback_url":"http://127.0.0.1:3000/api/nodes/agent/sync","plugins":[],"labels":["edge"]}"#,
                 ))
                 .unwrap(),
         )

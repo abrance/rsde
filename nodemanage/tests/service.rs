@@ -91,8 +91,7 @@ async fn manager_can_create_and_get_node() {
             endpoint: "http://worker-1:8080".to_string(),
             labels: vec!["gpu".to_string()],
             environment: None,
-            ssh_port: None,
-            ssh_username: None,
+            ssh_link: None,
             ssh_password: None,
             ssh_private_key: None,
         })
@@ -200,9 +199,7 @@ async fn install_node_delegates_to_rsagent_installer() {
 
     let result = manager
         .install_node(ResolvedInstallRequest {
-            host: "10.0.0.8".to_string(),
-            ssh_port: 22,
-            username: "root".to_string(),
+            ssh_link: "root@10.0.0.8:22".to_string(),
             password: Some("secret".to_string()),
             private_key: None,
             rsagent_package_url: "https://example.com/rsagent.tar.gz".to_string(),
@@ -214,7 +211,7 @@ async fn install_node_delegates_to_rsagent_installer() {
         .await
         .unwrap();
 
-    assert_eq!(result.host, "10.0.0.8");
+    assert_eq!(result.host, "root@10.0.0.8:22");
     assert_eq!(result.status, InstallStatus::Pending);
 }
 
@@ -273,8 +270,7 @@ async fn list_node_summaries_derives_environment_and_state_axes() {
             endpoint: "http://worker-proj:8080".to_string(),
             labels: vec!["environment:test".to_string(), "edge".to_string()],
             environment: None,
-            ssh_port: None,
-            ssh_username: None,
+            ssh_link: None,
             ssh_password: None,
             ssh_private_key: None,
         })
@@ -310,8 +306,7 @@ async fn get_node_detail_aggregates_binding_status_latest_task_and_heartbeat_ref
             endpoint: "http://worker-detail:8080".to_string(),
             labels: vec!["env:prod".to_string()],
             environment: None,
-            ssh_port: None,
-            ssh_username: None,
+            ssh_link: None,
             ssh_password: None,
             ssh_private_key: None,
         })
@@ -384,9 +379,7 @@ async fn submit_install_task_persists_request_context() {
         .unwrap();
 
     let request = InstallNodeRequest {
-        host: Some("10.0.0.8".to_string()),
-        ssh_port: Some(22),
-        username: Some("root".to_string()),
+        ssh_link: Some("root@10.0.0.8:22".to_string()),
         password: Some("secret".to_string()),
         private_key: None,
         rsagent_package_url: Some("https://example.com/rsagent.tar.gz".to_string()),
@@ -407,9 +400,7 @@ async fn submit_install_task_persists_request_context() {
         .unwrap();
     let task_json = serde_json::to_value(&task).unwrap();
 
-    assert_eq!(task_json["request_summary"]["host"], "10.0.0.8");
-    assert_eq!(task_json["request_summary"]["ssh_port"], 22);
-    assert_eq!(task_json["request_summary"]["username"], "root");
+    assert_eq!(task_json["request_summary"]["ssh_link"], "root@10.0.0.8:22");
     assert_eq!(
         task_json["request_summary"]["labels"],
         serde_json::json!(["edge"])

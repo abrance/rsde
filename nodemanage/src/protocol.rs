@@ -26,8 +26,7 @@ impl AgentRegistration {
             updated_at: now,
             last_heartbeat_at: Some(now),
             environment: None,
-            ssh_port: None,
-            ssh_username: None,
+            ssh_link: None,
             ssh_password: None,
             ssh_private_key: None,
         }
@@ -162,9 +161,7 @@ pub struct HeartbeatRef {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InstallRequestSummary {
-    pub host: Option<String>,
-    pub ssh_port: Option<u16>,
-    pub username: Option<String>,
+    pub ssh_link: Option<String>,
     pub rsagent_package_url: Option<String>,
     pub install_root: Option<String>,
     pub labels: Vec<String>,

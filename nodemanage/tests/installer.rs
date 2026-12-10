@@ -166,9 +166,7 @@ async fn ssh_installer_executes_plan_and_returns_registered_on_successful_wait()
 
     let result = installer
         .install(ResolvedInstallRequest {
-            host: "10.0.0.8".to_string(),
-            ssh_port: 22,
-            username: "root".to_string(),
+            ssh_link: "root@10.0.0.8:22".to_string(),
             password: Some("secret".to_string()),
             private_key: None,
             rsagent_package_url: "https://example.com/rsagent-1.2.3.tar.gz".to_string(),
@@ -211,9 +209,7 @@ async fn ssh_installer_returns_failed_when_registration_wait_fails() {
 
     let result = installer
         .install(ResolvedInstallRequest {
-            host: "10.0.0.8".to_string(),
-            ssh_port: 22,
-            username: "root".to_string(),
+            ssh_link: "root@10.0.0.8:22".to_string(),
             password: Some("secret".to_string()),
             private_key: None,
             rsagent_package_url: "https://example.com/rsagent-1.2.3.tar.gz".to_string(),

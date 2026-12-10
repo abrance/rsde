@@ -1,9 +1,9 @@
 use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use config::mysql::MysqlConfig;
-use mysql_async::{Pool, Row, params, prelude::*};
+use mysql_async::{Pool, Row, Value, params, prelude::*};
 use tokio::sync::Mutex;
 
 use crate::{
@@ -13,9 +13,7 @@ use crate::{
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct InstallTaskRequestContext {
-    request_host: Option<String>,
-    request_ssh_port: Option<u16>,
-    request_username: Option<String>,
+    request_ssh_link: Option<String>,
     request_rsagent_package_url: Option<String>,
     request_install_root: Option<String>,
     request_labels: Vec<String>,
@@ -161,9 +159,7 @@ pub struct MySqlNodeRepository {
 impl MySqlNodeRepository {
     fn install_task_request_context_json(task: &NodeInstallTask) -> Result<String> {
         serde_json::to_string(&InstallTaskRequestContext {
-            request_host: task.request_host.clone(),
-            request_ssh_port: task.request_ssh_port,
-            request_username: task.request_username.clone(),
+            request_ssh_link: task.request_ssh_link.clone(),
             request_rsagent_package_url: task.request_rsagent_package_url.clone(),
             request_install_root: task.request_install_root.clone(),
             request_labels: task.request_labels.clone(),
@@ -198,8 +194,7 @@ impl MySqlNodeRepository {
                 `updated_at` DATETIME NOT NULL,
                 `last_heartbeat_at` DATETIME NULL,
                 `environment` VARCHAR(64) NULL,
-                `ssh_port` SMALLINT UNSIGNED NULL,
-                `ssh_username` VARCHAR(128) NULL,
+                `ssh_link` TEXT NULL,
                 `ssh_password` TEXT NULL,
                 `ssh_private_key` TEXT NULL,
                 INDEX `idx_created_at` (`created_at`),
@@ -248,6 +243,36 @@ impl MySqlNodeRepository {
         conn.query_drop(create_bindings_table_sql)
             .await
             .map_err(|err| NodeManageError::Storage(err.to_string()))?;
+
+        // Migration: add columns that may be missing on existing tables
+        let add_column_sqls = vec![
+            format!(
+                "ALTER TABLE `{}` ADD COLUMN `environment` VARCHAR(64) NULL",
+                self.table_name
+            ),
+            format!(
+                "ALTER TABLE `{}` ADD COLUMN `ssh_link` TEXT NULL",
+                self.table_name
+            ),
+            format!(
+                "ALTER TABLE `{}` ADD COLUMN `ssh_password` TEXT NULL",
+                self.table_name
+            ),
+            format!(
+                "ALTER TABLE `{}` ADD COLUMN `ssh_private_key` TEXT NULL",
+                self.table_name
+            ),
+        ];
+        for sql in add_column_sqls {
+            // Ignore "Duplicate column name" errors (1060) for idempotent migration
+            if let Err(err) = conn.query_drop(&sql).await {
+                let err_str = err.to_string();
+                if !err_str.contains("1060") && !err_str.contains("Duplicate column") {
+                    return Err(NodeManageError::Storage(err_str));
+                }
+            }
+        }
+
         Ok(())
     }
 
@@ -266,32 +291,73 @@ impl MySqlNodeRepository {
         }
     }
 
+    /// Safely extract a non-nullable String from a row column.
+    fn get_string(row: &Row, idx: usize, col_name: &str) -> Result<String> {
+        let value = row
+            .get::<Value, usize>(idx)
+            .ok_or_else(|| NodeManageError::Storage(format!("missing column: {col_name}")))?;
+        match value {
+            Value::NULL => Err(NodeManageError::Storage(format!("{col_name} is null"))),
+            Value::Bytes(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+            _ => Err(NodeManageError::Storage(format!(
+                "unexpected type for {col_name}"
+            ))),
+        }
+    }
+
+    /// Safely extract a non-nullable NaiveDateTime from a row column.
+    fn get_naive_dt(row: &Row, idx: usize, col_name: &str) -> Result<NaiveDateTime> {
+        let value = row
+            .get::<Value, usize>(idx)
+            .ok_or_else(|| NodeManageError::Storage(format!("missing column: {col_name}")))?;
+        match value {
+            Value::Date(y, m, d, h, min, s, us) => {
+                NaiveDate::from_ymd_opt(y as i32, m as u32, d as u32)
+                    .and_then(|d| d.and_hms_micro_opt(h as u32, min as u32, s as u32, us))
+                    .ok_or_else(|| NodeManageError::Storage(format!("invalid {col_name}")))
+            }
+            Value::NULL => Err(NodeManageError::Storage(format!("{col_name} is null"))),
+            _ => Err(NodeManageError::Storage(format!(
+                "unexpected type for {col_name}"
+            ))),
+        }
+    }
+
+    /// Safely extract a nullable NaiveDateTime from a row column.
+    fn get_opt_naive_dt(row: &Row, idx: usize) -> Option<NaiveDateTime> {
+        let value = row.get::<Value, usize>(idx)?;
+        match value {
+            Value::Date(y, m, d, h, min, s, us) => {
+                NaiveDate::from_ymd_opt(y as i32, m as u32, d as u32)
+                    .and_then(|d| d.and_hms_micro_opt(h as u32, min as u32, s as u32, us))
+            }
+            _ => None,
+        }
+    }
+
+    /// Safely extract a nullable String from a row column.
+    fn get_opt_string(row: &Row, idx: usize) -> Option<String> {
+        let value = row.get::<Value, usize>(idx)?;
+        match value {
+            Value::NULL => None,
+            Value::Bytes(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+            _ => None,
+        }
+    }
+
     fn row_to_node(&self, row: Row) -> Result<Node> {
-        let id: String = row
-            .get(0)
-            .ok_or_else(|| NodeManageError::Storage("missing column: id".into()))?;
-        let name: String = row
-            .get(1)
-            .ok_or_else(|| NodeManageError::Storage("missing column: name".into()))?;
-        let endpoint: String = row
-            .get(2)
-            .ok_or_else(|| NodeManageError::Storage("missing column: endpoint".into()))?;
-        let status_str: String = row
-            .get(3)
-            .ok_or_else(|| NodeManageError::Storage("missing column: status".into()))?;
-        let labels_json: Option<String> = row.get(4);
-        let created_at: NaiveDateTime = row
-            .get(5)
-            .ok_or_else(|| NodeManageError::Storage("missing column: created_at".into()))?;
-        let updated_at: NaiveDateTime = row
-            .get(6)
-            .ok_or_else(|| NodeManageError::Storage("missing column: updated_at".into()))?;
-        let last_heartbeat_at: Option<NaiveDateTime> = row.get(7);
-        let environment: Option<String> = row.get(8);
-        let ssh_port: Option<u16> = row.get(9);
-        let ssh_username: Option<String> = row.get(10);
-        let ssh_password: Option<String> = row.get(11);
-        let ssh_private_key: Option<String> = row.get(12);
+        let id = Self::get_string(&row, 0, "id")?;
+        let name = Self::get_string(&row, 1, "name")?;
+        let endpoint = Self::get_string(&row, 2, "endpoint")?;
+        let status_str = Self::get_string(&row, 3, "status")?;
+        let labels_json: Option<String> = Self::get_opt_string(&row, 4);
+        let created_at = Self::get_naive_dt(&row, 5, "created_at")?;
+        let updated_at = Self::get_naive_dt(&row, 6, "updated_at")?;
+        let last_heartbeat_at = Self::get_opt_naive_dt(&row, 7);
+        let environment = Self::get_opt_string(&row, 8);
+        let ssh_link = Self::get_opt_string(&row, 9);
+        let ssh_password = Self::get_opt_string(&row, 10);
+        let ssh_private_key = Self::get_opt_string(&row, 11);
 
         Ok(Node {
             id,
@@ -309,8 +375,7 @@ impl MySqlNodeRepository {
             last_heartbeat_at: last_heartbeat_at
                 .map(|value| DateTime::from_naive_utc_and_offset(value, Utc)),
             environment,
-            ssh_port,
-            ssh_username,
+            ssh_link,
             ssh_password,
             ssh_private_key,
         })
@@ -419,15 +484,9 @@ impl MySqlNodeRepository {
             started_at: DateTime::from_naive_utc_and_offset(started_at, Utc),
             finished_at: finished_at.map(|value| DateTime::from_naive_utc_and_offset(value, Utc)),
             retryable,
-            request_host: request_context
+            request_ssh_link: request_context
                 .as_ref()
-                .and_then(|ctx| ctx.request_host.clone()),
-            request_ssh_port: request_context
-                .as_ref()
-                .and_then(|ctx| ctx.request_ssh_port),
-            request_username: request_context
-                .as_ref()
-                .and_then(|ctx| ctx.request_username.clone()),
+                .and_then(|ctx| ctx.request_ssh_link.clone()),
             request_rsagent_package_url: request_context
                 .as_ref()
                 .and_then(|ctx| ctx.request_rsagent_package_url.clone()),
@@ -460,7 +519,8 @@ impl MySqlNodeRepository {
             NaiveDateTime,
             NaiveDateTime,
             Option<String>,
-        ) = mysql_async::from_row(row);
+        ) = mysql_async::from_row_opt(row)
+            .map_err(|err| NodeManageError::Storage(err.to_string()))?;
 
         Ok(NodeAgentBinding {
             node_id,
@@ -521,9 +581,9 @@ impl NodeRepository for MySqlNodeRepository {
         let mut conn = self.connection().await?;
         let insert_sql = format!(
             r#"INSERT INTO `{}` (id, name, endpoint, status, labels, created_at, updated_at, last_heartbeat_at,
-                                 environment, ssh_port, ssh_username, ssh_password, ssh_private_key)
+                                 environment, ssh_link, ssh_password, ssh_private_key)
                VALUES (:id, :name, :endpoint, :status, :labels, :created_at, :updated_at, :last_heartbeat_at,
-                       :environment, :ssh_port, :ssh_username, :ssh_password, :ssh_private_key)"#,
+                       :environment, :ssh_link, :ssh_password, :ssh_private_key)"#,
             self.table_name
         );
         let labels_json = serde_json::to_string(&node.labels)?;
@@ -539,8 +599,7 @@ impl NodeRepository for MySqlNodeRepository {
                 "updated_at" => node.updated_at.naive_utc(),
                 "last_heartbeat_at" => node.last_heartbeat_at.map(|value| value.naive_utc()),
                 "environment" => &node.environment,
-                "ssh_port" => node.ssh_port,
-                "ssh_username" => &node.ssh_username,
+                "ssh_link" => &node.ssh_link,
                 "ssh_password" => &node.ssh_password,
                 "ssh_private_key" => &node.ssh_private_key,
             },
@@ -553,7 +612,7 @@ impl NodeRepository for MySqlNodeRepository {
     async fn get(&self, id: &str) -> Result<Option<Node>> {
         let mut conn = self.connection().await?;
         let select_sql = format!(
-            "SELECT id, name, endpoint, status, labels, created_at, updated_at, last_heartbeat_at, environment, ssh_port, ssh_username, ssh_password, ssh_private_key FROM `{}` WHERE id = :id",
+            "SELECT id, name, endpoint, status, labels, created_at, updated_at, last_heartbeat_at, environment, ssh_link, ssh_password, ssh_private_key FROM `{}` WHERE id = :id",
             self.table_name
         );
         let row = conn
@@ -573,7 +632,7 @@ impl NodeRepository for MySqlNodeRepository {
             .unwrap_or(0);
 
         let select_sql = format!(
-            "SELECT id, name, endpoint, status, labels, created_at, updated_at, last_heartbeat_at, environment, ssh_port, ssh_username, ssh_password, ssh_private_key FROM `{}` ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset",
+            "SELECT id, name, endpoint, status, labels, created_at, updated_at, last_heartbeat_at, environment, ssh_link, ssh_password, ssh_private_key FROM `{}` ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset",
             self.table_name
         );
         let rows: Vec<Row> = conn
@@ -606,8 +665,7 @@ impl NodeRepository for MySqlNodeRepository {
                    updated_at = :updated_at,
                    last_heartbeat_at = :last_heartbeat_at,
                    environment = :environment,
-                   ssh_port = :ssh_port,
-                   ssh_username = :ssh_username,
+                   ssh_link = :ssh_link,
                    ssh_password = :ssh_password,
                    ssh_private_key = :ssh_private_key
                WHERE id = :id"#,
@@ -627,8 +685,7 @@ impl NodeRepository for MySqlNodeRepository {
                     "updated_at" => node.updated_at.naive_utc(),
                     "last_heartbeat_at" => node.last_heartbeat_at.map(|value| value.naive_utc()),
                     "environment" => &node.environment,
-                    "ssh_port" => node.ssh_port,
-                    "ssh_username" => &node.ssh_username,
+                    "ssh_link" => &node.ssh_link,
                     "ssh_password" => &node.ssh_password,
                     "ssh_private_key" => &node.ssh_private_key,
                 },

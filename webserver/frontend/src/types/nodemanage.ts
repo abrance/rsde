@@ -8,8 +8,7 @@ export interface NodeRecord {
     endpoint?: string
     labels?: string[]
     environment?: string
-    sshPort?: number
-    sshUsername?: string
+    sshLink?: string
     bindingState?: NodeBindingState
     installPhase?: NodeInstallPhase
     onlineStatus?: NodeOnlineStatus
@@ -43,16 +42,13 @@ export interface CreateNodePayload {
     endpoint: string;
     labels?: string[];
     environment?: string;
-    ssh_port?: number;
-    ssh_username?: string;
+    ssh_link?: string;
     ssh_password?: string;
     ssh_private_key?: string;
 }
 
 export interface InstallNodePayload {
-    host?: string;
-    ssh_port?: number;
-    username?: string;
+    ssh_link?: string;
     password?: string;
     private_key?: string;
     rsagent_package_url?: string;

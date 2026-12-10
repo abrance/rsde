@@ -95,8 +95,7 @@ fn create_node_builds_node_with_offline_status() {
         endpoint: "http://worker-2:8080".to_string(),
         labels: vec!["cpu".to_string()],
         environment: None,
-        ssh_port: None,
-        ssh_username: None,
+        ssh_link: None,
         ssh_password: None,
         ssh_private_key: None,
     };
@@ -110,9 +109,7 @@ fn create_node_builds_node_with_offline_status() {
 #[test]
 fn install_request_records_ssh_target_and_rsagent_source() {
     let request = InstallNodeRequest {
-        host: Some("10.0.0.8".to_string()),
-        ssh_port: Some(2222),
-        username: Some("root".to_string()),
+        ssh_link: Some("root@10.0.0.8:2222".to_string()),
         password: Some("secret".to_string()),
         private_key: None,
         rsagent_package_url: Some("https://example.com/rsagent.tar.gz".to_string()),
@@ -126,8 +123,7 @@ fn install_request_records_ssh_target_and_rsagent_source() {
         labels: vec!["edge".to_string()],
     };
 
-    assert_eq!(request.host.as_deref(), Some("10.0.0.8"));
-    assert_eq!(request.ssh_port, Some(2222));
+    assert_eq!(request.ssh_link.as_deref(), Some("root@10.0.0.8:2222"));
     assert_eq!(
         request.rsagent_package_url.as_deref(),
         Some("https://example.com/rsagent.tar.gz")
@@ -147,8 +143,7 @@ fn install_request_records_ssh_target_and_rsagent_source() {
 fn install_request_defaults_install_root() {
     let request: InstallNodeRequest = serde_json::from_str(
         r#"{
-            "host": "10.0.0.9",
-            "username": "root",
+            "ssh_link": "root@10.0.0.9:22",
             "password": "secret",
             "rsagent_package_url": "https://example.com/rsagent.tar.gz",
             "register_callback_url": "http://127.0.0.1:3000/api/nodes/agent/register"
@@ -218,9 +213,7 @@ fn node_install_task_latest_wins_by_started_at_then_id() {
 #[test]
 fn node_install_task_can_record_install_request_context() {
     let request = ResolvedInstallRequest {
-        host: "10.0.0.9".to_string(),
-        ssh_port: 22,
-        username: "root".to_string(),
+        ssh_link: "root@10.0.0.9:22".to_string(),
         password: Some("secret".to_string()),
         private_key: None,
         rsagent_package_url: "https://example.com/rsagent.tar.gz".to_string(),
@@ -236,9 +229,7 @@ fn node_install_task_can_record_install_request_context() {
 
     let task = NodeInstallTask::new("node-1".to_string()).with_install_request(&request);
 
-    assert_eq!(task.request_host.as_deref(), Some("10.0.0.9"));
-    assert_eq!(task.request_ssh_port, Some(22));
-    assert_eq!(task.request_username.as_deref(), Some("root"));
+    assert_eq!(task.request_ssh_link.as_deref(), Some("root@10.0.0.9:22"));
     assert_eq!(
         task.request_rsagent_package_url.as_deref(),
         Some("https://example.com/rsagent.tar.gz")
